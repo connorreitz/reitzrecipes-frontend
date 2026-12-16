@@ -67,3 +67,10 @@
     90% { opacity: 1; }
     100% { opacity: 0; }
   }
+  .form-error {
+    color: #b00020;
+    background-color: #fdecea;
+    border-radius: 5px;
+    padding: 10px;
+    margin-bottom: 15px;
+  }

@@ -4,6 +4,7 @@ import ItemList from "./ItemList";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import RecipeForm from "./RecipeForm";
 import LoginPage from "./Login";
+import Homepage from "./Homepage";
 
 function App() {
   return (
@@ -13,7 +14,7 @@ function App() {
           <Route path="recipe/:id" element={<ItemList />} />
           <Route path="recipe/create" element={<RecipeForm />} />
           <Route path="login" element={<LoginPage />} />
-          <Route path="/" element={<p>hello world</p>} />
+          <Route path="/" element={<Homepage/>} />
         </Routes>
       </BrowserRouter>
       

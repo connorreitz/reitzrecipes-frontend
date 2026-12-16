@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import './Login.css'
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { apiRequest, saveToken } from './api';
+
 
 const LoginPage = () => {
   const [credentials, setCredentials] = useState({
@@ -11,6 +13,9 @@ const LoginPage = () => {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Pages that require login send users here with state.from, so we can send them back
+  const redirectTo = location.state?.from || '/';
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -27,38 +32,23 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:3000/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain',
-        },
-        body: JSON.stringify(credentials),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.token) {
-          setSuccess('Successfully logged in! Taking you home in a second...')
-          localStorage.setItem('token', data.token);
-          console.log('Login successful, token stored');
-          setCredentials({
-            username: '',
-            password: ''
-          });
-          setTimeout(() => {
-            navigate(`/`);
-          }, 3000);
-
-        } else {
-          setError('No token received from server');
-        }
+      const data = await apiRequest('/login', { method: 'POST', body: credentials });
+      if (data?.token) {
+        saveToken(data.token);
+        setSuccess('Successfully logged in! Taking you there in a second...')
+        setCredentials({
+          username: '',
+          password: ''
+        });
+        setTimeout(() => {
+          navigate(redirectTo);
+        }, 3000);
       } else {
-        const errorData = await response.json();
-        setError(errorData.message || 'Login failed');
+        setError('No token received from server');
       }
     } catch (error) {
       console.error('Error during login:', error);
-      setError('An error occurred during login');
+      setError(error.message || 'An error occurred during login');
     } finally {
       setLoading(false);
     }
@@ -70,6 +60,9 @@ const LoginPage = () => {
         <form onSubmit={handleSubmit}>
           <h2>Login</h2>
 
+          {location.state?.message && !error && !success && (
+            <div className="error-message">{location.state.message}</div>
+          )}
           {error && <div className="error-message">{error}</div>}
           {success && <div className="success-message">{success}</div>}
 
@@ -81,6 +74,8 @@ const LoginPage = () => {
               value={credentials.username}
               onChange={handleInputChange}
               placeholder="Enter username"
+              autoComplete="username"
+              maxLength={50}
               required
               disabled={loading}
             />
@@ -94,6 +89,8 @@ const LoginPage = () => {
               value={credentials.password}
               onChange={handleInputChange}
               placeholder="Enter password"
+              autoComplete="current-password"
+              maxLength={50}
               required
               disabled={loading}
             />

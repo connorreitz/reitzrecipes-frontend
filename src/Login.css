@@ -49,3 +49,8 @@
     margin-bottom: 15px;
     text-align: center;
   }
+  .success-message {
+    color: green;
+    margin-bottom: 15px;
+    text-align: center;
+  }
