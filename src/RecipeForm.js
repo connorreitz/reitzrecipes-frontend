@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './RecipeForm.css'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  apiRequest, canEditRecipe, clearToken, getCurrentUser, IMAGE_BASE_URL, RECIPE_ID_PATTERN, slugify, toJpegDataUrl,
+  apiRequest, clearToken, getCurrentUser, IMAGE_BASE_URL, RECIPE_ID_PATTERN, slugify, toJpegDataUrl,
 } from './api';
 import { BackLink, SiteLayout } from './Layout';
 
@@ -69,10 +69,11 @@ const RecipeForm = () => {
 
     let cancelled = false;
     setLoadStatus('loading');
-    apiRequest(`/recipe/${encodeURIComponent(editId)}`)
+    apiRequest(`/recipe/${encodeURIComponent(editId)}`, { auth: true })
       .then((data) => {
         if (cancelled) return;
-        if (!canEditRecipe(user, data?.owner)) {
+        // Only hides the form; saving is checked again by the server
+        if (data?.canEdit !== true) {
           setLoadStatus('forbidden');
           return;
         }

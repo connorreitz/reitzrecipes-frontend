@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import './ItemList.css';
-import { apiRequest, canEditRecipe, clearToken, getCurrentUser, IMAGE_BASE_URL } from './api';
+import { apiRequest, clearToken, IMAGE_BASE_URL } from './api';
 import { BackLink, SearchIcon, SiteLayout } from './Layout';
 
 const IMAGE_POSITIONS = ['left', 'right'];
@@ -29,7 +29,6 @@ function ItemList() {
 
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = getCurrentUser();
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +37,8 @@ function ItemList() {
     setConfirmingDelete(false);
     setActionError('');
 
-    apiRequest(`/recipe/${encodeURIComponent(id)}`)
+    // Sends the login token when there is one, so the response says whether this user can edit
+    apiRequest(`/recipe/${encodeURIComponent(id)}`, { auth: 'optional' })
       .then((data) => {
         if (cancelled) return;
         setRecipe({
@@ -129,7 +129,7 @@ function ItemList() {
         {recipe.source && <span><span className="recipe-meta-label">Source</span> {recipe.source}</span>}
       </div>
 
-      {canEditRecipe(user, recipe.owner) && (
+      {recipe.canEdit === true && (
         <div className="recipe-actions">
           {confirmingDelete ? (
             <div className="delete-confirm" role="group" aria-label="Confirm delete">

@@ -55,47 +55,48 @@ function logInAs(payload) {
 
 describe('recipe editing', () => {
   const recipe = {
-    title: 'Cake', description: 'Nice', servings: 4, steps: 'Mix\nBake', source: '', owner: 'alice',
+    title: 'Cake', description: 'Nice', servings: 4, steps: 'Mix\nBake', source: '',
     ingredients: [{ name: 'Flour', amount: 2, unit: 'cup' }],
   };
+  // The server says whether the caller can edit; the page follows it
+  const editable = { ...recipe, canEdit: true };
+  const notEditable = { ...recipe, canEdit: false };
 
   afterEach(() => localStorage.clear());
 
-  test('logged-out visitors see no edit or delete buttons', async () => {
+  test('logged-out visitors see no edit or delete buttons, and send no token', async () => {
     window.history.pushState({}, '', '/recipe/cake');
-    mockFetch(200, recipe);
+    mockFetch(200, notEditable);
     render(<App />);
     await screen.findByRole('heading', { name: 'Cake' });
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(global.fetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
   });
 
-  test("other users can't edit someone else's recipe", async () => {
+  test('logged-in users send their token so the server can say if they may edit', async () => {
     logInAs({ userId: 'bob', role: 'user' });
     window.history.pushState({}, '', '/recipe/cake');
-    mockFetch(200, recipe);
+    mockFetch(200, notEditable);
     render(<App />);
     await screen.findByRole('heading', { name: 'Cake' });
+    expect(global.fetch.mock.calls[0][1].headers.Authorization).toMatch(/^Bearer /);
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
-  test('owners and admins see edit and delete', async () => {
-    for (const user of [{ userId: 'alice', role: 'user' }, { userId: 'me', role: 'admin' }]) {
-      logInAs(user);
-      window.history.pushState({}, '', '/recipe/cake');
-      mockFetch(200, recipe);
-      const { unmount } = render(<App />);
-      expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/recipe/cake/edit');
-      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
-      unmount();
-      jest.restoreAllMocks();
-    }
+  test('edit and delete show when the server says the user can edit', async () => {
+    logInAs({ userId: 'alice', role: 'user' });
+    window.history.pushState({}, '', '/recipe/cake');
+    mockFetch(200, editable);
+    render(<App />);
+    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/recipe/cake/edit');
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
   });
 
   test('edit form loads the recipe and saves with PUT to the same URL', async () => {
     logInAs({ userId: 'alice', role: 'user' });
     window.history.pushState({}, '', '/recipe/cake/edit');
-    mockFetch(200, recipe);
+    mockFetch(200, editable);
     render(<App />);
     expect(await screen.findByDisplayValue('Cake')).toBeInTheDocument();
     expect(screen.getByLabelText(/URL/)).toBeDisabled();
@@ -113,7 +114,7 @@ describe('recipe editing', () => {
   test("edit form refuses recipes you don't own", async () => {
     logInAs({ userId: 'bob', role: 'user' });
     window.history.pushState({}, '', '/recipe/cake/edit');
-    mockFetch(200, recipe);
+    mockFetch(200, notEditable);
     render(<App />);
     expect(await screen.findByText('You can only edit recipes you created.')).toBeInTheDocument();
   });

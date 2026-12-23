@@ -69,11 +69,6 @@ export function getCurrentUser() {
   }
 }
 
-// Admins can change every recipe; everyone else only the ones they created
-export function canEditRecipe(user, owner) {
-  return Boolean(user) && (user.role === 'admin' || (Boolean(owner) && owner === user.username));
-}
-
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -84,15 +79,18 @@ export class ApiError extends Error {
 /**
  * Calls the API and returns the parsed JSON response.
  * Throws ApiError with the backend's { message } on any non-2xx response.
+ * auth: true always sends the login token (the route requires it);
+ * 'optional' sends it only when logged in (public routes that show more to logged-in users).
  */
 export async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
   const headers = {};
-  if (auth) {
-    headers['Authorization'] = `Bearer ${getToken()}`;
+  const token = auth ? getToken() : null;
+  if (auth === true || (auth === 'optional' && token)) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
   if (body !== undefined) {
     // Unauthenticated requests use text/plain so the browser can skip the CORS preflight
-    headers['Content-Type'] = auth ? 'application/json' : 'text/plain';
+    headers['Content-Type'] = headers['Authorization'] ? 'application/json' : 'text/plain';
   }
 
   let response;
