@@ -38,7 +38,7 @@ test('recipe page scales and rounds ingredient amounts', async () => {
   const input = await screen.findByDisplayValue('3');
   const { fireEvent } = await import('@testing-library/react');
   fireEvent.change(input, { target: { value: '1' } });
-  expect(screen.getByText(/0\.33 cup flour/)).toBeInTheDocument();
+  expect(screen.getByRole('listitem')).toHaveTextContent('0.33 cup flour');
 });
 
 test('create page sends logged-out users to login', async () => {

@@ -1,5 +1,4 @@
 import React from "react";
-import "./App.css";
 import ItemList from "./ItemList";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import RecipeForm from "./RecipeForm";
