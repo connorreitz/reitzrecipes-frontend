@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './RecipeForm.css'
 import { useNavigate } from 'react-router-dom';
 import { apiRequest, clearToken, getToken, RECIPE_ID_PATTERN, slugify, toJpegDataUrl } from './api';
+import { BackLink, SiteLayout } from './Layout';
 
 const EMPTY_RECIPE = {
   description: '',
@@ -149,162 +150,202 @@ const RecipeForm = () => {
   };
 
   return (
-    <div className="recipe-form-container">
-      <form onSubmit={handleSubmit}>
-        <h2>Create New Recipe</h2>
+    <SiteLayout>
+      <div className="recipe-form">
+        <BackLink />
+        <form onSubmit={handleSubmit}>
+          <h1 className="recipe-form-title">New recipe</h1>
 
-        {showSuccess && (
-          <div className="success-popup">
-            Recipe created! Taking you there in a second...
+          {showSuccess && (
+            <div className="notice" role="status">
+              Recipe created! Taking you there in a second...
+            </div>
+          )}
+
+          {error && <div className="notice notice-error" role="alert">{error}</div>}
+
+          <div className="field">
+            <label htmlFor="rf-title" className="field-label">Title</label>
+            <input
+              id="rf-title"
+              className="input"
+              type="text"
+              name="title"
+              value={recipe.title}
+              onChange={handleInputChange}
+              maxLength={200}
+              required
+            />
           </div>
-        )}
 
-        {error && <div className="form-error">{error}</div>}
+          <div className="field">
+            <label htmlFor="rf-description" className="field-label">Description</label>
+            <textarea
+              id="rf-description"
+              className="input"
+              name="description"
+              value={recipe.description}
+              onChange={handleInputChange}
+              maxLength={5000}
+              required
+            />
+          </div>
 
-        <div className="form-group">
-          <label>Title:</label>
-          <input
-            type="text"
-            name="title"
-            value={recipe.title}
-            onChange={handleInputChange}
-            maxLength={200}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Description:</label>
-          <textarea
-            name="description"
-            value={recipe.description}
-            onChange={handleInputChange}
-            maxLength={5000}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Ingredients:</label>
-          {recipe.ingredients.map((ingredient, index) => (
-            <div key={index} className="ingredient-row">
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="rf-servings" className="field-label">Servings</label>
               <input
+                id="rf-servings"
+                className="input"
                 type="number"
-                value={ingredient.amount}
-                onChange={(e) => handleIngredientChange(index, 'amount', e.target.value)}
-                placeholder="Amount (e.g., 2)"
-                min="0"
-                step="any"
-              />
-              <input
-                type="text"
-                value={ingredient.unit}
-                onChange={(e) => handleIngredientChange(index, 'unit', e.target.value)}
-                placeholder="Unit (e.g., cup)"
-                maxLength={50}
-              />
-              <input
-                type="text"
-                value={ingredient.name}
-                onChange={(e) => handleIngredientChange(index, 'name', e.target.value)}
-                placeholder="Ingredient (e.g., flour)"
-                maxLength={200}
+                name="servings"
+                value={recipe.servings}
+                onChange={handleInputChange}
+                placeholder="e.g. 4"
+                min="1"
+                max="1000"
                 required
               />
-              {recipe.ingredients.length > 1 && (
-                <button type="button" className='removeButton' onClick={() => removeIngredient(index)}>
-                  Remove
-                </button>
-              )}
             </div>
-          ))}
-          {recipe.ingredients.length < 100 && (
-            <button type="button" onClick={addIngredient}>
-              Add Ingredient
-            </button>
-          )}
-        </div>
 
-        <div className="form-group">
-          <label>Servings:</label>
-          <input
-            type="number"
-            name="servings"
-            value={recipe.servings}
-            onChange={handleInputChange}
-            placeholder="Servings (e.g., 4)"
-            min="1"
-            max="1000"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Steps:</label>
-          <textarea
-            name="steps"
-            value={recipe.steps}
-            onChange={handleInputChange}
-            maxLength={20000}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Source:</label>
-          <input
-            type="text"
-            name="source"
-            value={recipe.source}
-            onChange={handleInputChange}
-            maxLength={500}
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Images (max 2, first shows on the left):</label>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            onChange={handleImageChange}
-            disabled={images.length >= 2}
-          />
-          <div className="image-preview">
-            {images.map((image, index) => (
-              <div key={index}>
-                {IMAGE_POSITIONS[index]}: {image.name}{' '}
-                <button
-                  type="button"
-                  onClick={() => setImages(prev => prev.filter((_, i) => i !== index))}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+            <div className="field">
+              <label htmlFor="rf-source" className="field-label">Source <span className="optional">(optional)</span></label>
+              <input
+                id="rf-source"
+                className="input"
+                type="text"
+                name="source"
+                value={recipe.source}
+                onChange={handleInputChange}
+                placeholder="e.g. Grandma Reitz"
+                maxLength={500}
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="form-group">
-          <label>URI:</label>
-          <input
-            type="text"
-            name="uri"
-            value={recipe.uri}
-            onChange={handleInputChange}
-            placeholder={slugify(recipe.title) || 'Recipe URI (e.g., chocolate-cake)'}
-            pattern={RECIPE_ID_PATTERN}
-            title="Lowercase letters, numbers and single hyphens, e.g. chocolate-cake"
-            maxLength={100}
-          />
-          {recipeId && <small>Will be saved at /recipe/{recipeId}</small>}
-        </div>
+          <fieldset className="field recipe-form-fieldset">
+            <legend className="field-label">Ingredients</legend>
+            <div className="ingredient-rows">
+              {recipe.ingredients.map((ingredient, index) => (
+                <div key={index} className="ingredient-row">
+                  <input
+                    className="input"
+                    type="number"
+                    aria-label={`Ingredient ${index + 1} amount`}
+                    value={ingredient.amount}
+                    onChange={(e) => handleIngredientChange(index, 'amount', e.target.value)}
+                    placeholder="Amount"
+                    min="0"
+                    step="any"
+                  />
+                  <input
+                    className="input"
+                    type="text"
+                    aria-label={`Ingredient ${index + 1} unit`}
+                    value={ingredient.unit}
+                    onChange={(e) => handleIngredientChange(index, 'unit', e.target.value)}
+                    placeholder="Unit (e.g. cup)"
+                    maxLength={50}
+                  />
+                  <input
+                    className="input"
+                    type="text"
+                    aria-label={`Ingredient ${index + 1} name`}
+                    value={ingredient.name}
+                    onChange={(e) => handleIngredientChange(index, 'name', e.target.value)}
+                    placeholder="Ingredient (e.g. flour)"
+                    maxLength={200}
+                    required
+                  />
+                  {recipe.ingredients.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost icon-button"
+                      aria-label={`Remove ingredient ${index + 1}`}
+                      onClick={() => removeIngredient(index)}
+                    >
+                      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {recipe.ingredients.length < 100 && (
+              <button type="button" className="btn btn-secondary" onClick={addIngredient}>
+                Add ingredient
+              </button>
+            )}
+          </fieldset>
 
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Saving...' : 'Submit Recipe'}
-        </button>
-      </form>
-    </div>
+          <div className="field">
+            <label htmlFor="rf-steps" className="field-label">Steps</label>
+            <textarea
+              id="rf-steps"
+              className="input steps-textarea"
+              name="steps"
+              value={recipe.steps}
+              onChange={handleInputChange}
+              maxLength={20000}
+              required
+            />
+            <small className="field-hint">Put each step on its own line and they'll be numbered on the recipe page.</small>
+          </div>
+
+          <div className="field">
+            <label htmlFor="rf-images" className="field-label">Images <span className="optional">(up to 2; the first shows on the left)</span></label>
+            <input
+              id="rf-images"
+              className="file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={handleImageChange}
+              disabled={images.length >= 2}
+            />
+            {images.length > 0 && (
+              <ul className="image-list">
+                {images.map((image, index) => (
+                  <li key={index}>
+                    <span className="image-position">{IMAGE_POSITIONS[index]}</span>
+                    <span className="image-name">{image.name}</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setImages(prev => prev.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="field">
+            <label htmlFor="rf-uri" className="field-label">URL <span className="optional">(optional)</span></label>
+            <input
+              id="rf-uri"
+              className="input"
+              type="text"
+              name="uri"
+              value={recipe.uri}
+              onChange={handleInputChange}
+              placeholder={slugify(recipe.title) || 'e.g. chocolate-cake'}
+              pattern={RECIPE_ID_PATTERN}
+              title="Lowercase letters, numbers and single hyphens, e.g. chocolate-cake"
+              maxLength={100}
+            />
+            {recipeId && <small className="field-hint">Will be saved at /recipe/{recipeId}</small>}
+          </div>
+
+          <div className="recipe-form-actions">
+            <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+              {submitting ? 'Saving...' : 'Save recipe'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </SiteLayout>
   );
 };
 

@@ -1,13 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import './ItemList.css';
 import { apiRequest } from './api';
+import { BackLink, SearchIcon, SiteLayout } from './Layout';
 
 const IMAGE_BASE_URL = 'https://reitz-recipes-templates.s3.us-east-2.amazonaws.com/images';
+const IMAGE_POSITIONS = ['left', 'right'];
 
 // Rounds scaled amounts to at most 2 decimals, e.g. 0.3333 -> 0.33, 2.000 -> 2
 function formatAmount(amount) {
   return Math.round(amount * 100) / 100;
+}
+
+// Steps are stored as one block of text; each non-empty line is shown as its own step
+function splitSteps(steps) {
+  return (steps || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
 
 function ItemList() {
@@ -16,14 +23,14 @@ function ItemList() {
   const [error, setError] = useState('');
   const [servings, setServings] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [failedImages, setFailedImages] = useState([]);
 
   const { id } = useParams();
-  const navigate = useNavigate();
-  const inputWidth = (servings.toString().length) * 9;
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
+    setFailedImages([]);
 
     apiRequest(`/recipe/${encodeURIComponent(id)}`)
       .then((data) => {
@@ -58,85 +65,117 @@ function ItemList() {
   // Fall back to the original amounts while the servings box is empty or invalid
   const scale = baseServings > 0 && requestedServings > 0 ? requestedServings / baseServings : 1;
 
-  const hideImage = (e) => { e.currentTarget.style.display = 'none'; };
-
-  const toolbar = (
-    <div className="toolbar">
-      <button onClick={() => navigate('/')} className="home-button">Home</button>
-      <h1 className="toolbar-title">Reitz Recipes</h1>
+  const headerRight = (
+    <div className="search recipe-filter">
+      <SearchIcon size={15} />
       <input
         type="text"
-        placeholder="Search ingredients..."
+        aria-label="Filter ingredients"
+        placeholder="Filter ingredients"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        className="search-input"
       />
     </div>
   );
 
   if (status !== 'ready') {
     return (
-      <div className="container">
-        {toolbar}
-        <div className="content">
-          {status === 'loading' && <p>Loading recipe...</p>}
-          {status === 'notFound' && <p>Recipe not found.</p>}
-          {status === 'error' && <p>Couldn't load this recipe: {error}</p>}
-        </div>
-      </div>
+      <SiteLayout headerRight={headerRight}>
+        <BackLink />
+        {status === 'loading' && <p className="status-text">Loading recipe...</p>}
+        {status === 'notFound' && <p className="status-text">Recipe not found.</p>}
+        {status === 'error' && <div className="notice notice-error recipe-load-error">Couldn't load this recipe: {error}</div>}
+      </SiteLayout>
     );
   }
 
+  const visibleImages = IMAGE_POSITIONS.filter((position) => !failedImages.includes(position));
+  const steps = splitSteps(recipe.steps);
+  const ingredients = recipe.ingredients
+    .filter((ingredient) => (ingredient.name || '').toLowerCase().includes(searchTerm.toLowerCase()));
+
   return (
-    <div className="container">
-      {toolbar}
+    <SiteLayout headerRight={headerRight}>
+      <BackLink />
 
-      <div className="content">
-        <div className="title-container">
-          <h1>{recipe.title}</h1>
-          <div className="images-container">
-            <img src={`${IMAGE_BASE_URL}/${id}/image_left.jpeg`} alt="" className="image" onError={hideImage} />
-            <img src={`${IMAGE_BASE_URL}/${id}/image_right.jpeg`} alt="" className="image" onError={hideImage} />
-          </div>
-          {recipe.source && <p className="source">Source: {recipe.source}</p>}
-        </div>
+      <h1 className="recipe-title">{recipe.title}</h1>
+      {recipe.description && <p className="recipe-description">{recipe.description}</p>}
 
-        <div className="content-sections">
-          <div className="list-container">
-            <h1 className="section-title">Ingredients (makes <input
-              type="number"
-              min="1"
-              placeholder={recipe.servings}
-              value={servings}
-              onChange={(e) => setServings(e.target.value)}
-              style={{
-                padding: '8px',
-                fontSize: '16px',
-                width: `${inputWidth + 20}px`, // Dynamic width based on text length
-                minWidth: '30px',
-              }}
-              className="search-input"
-            /> {getServingsText(servings)})</h1>
-
-            <ul className="ingredients-list">
-              {recipe.ingredients
-                .filter((ingredient) => (ingredient.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-                .map((ingredient, index) => (
-                  <li key={index} className="ingredient-item">
-                    {ingredient.amount ? `${formatAmount(scale * ingredient.amount)} ` : ''}
-                    {ingredient.unit} {(ingredient.name || '').toLowerCase()}
-                  </li>
-                ))}
-            </ul>
-          </div>
-
-          <div className="description-container">
-            <h1 className="section-title">Steps</h1>
-            <p className="steps-text">{recipe.steps}</p>
-          </div>
-        </div>
+      <div className="recipe-meta">
+        {recipe.servings && <span><span className="recipe-meta-label">Serves</span> {recipe.servings}</span>}
+        {recipe.source && <span><span className="recipe-meta-label">Source</span> {recipe.source}</span>}
       </div>
-    </div>
+
+      {visibleImages.length > 0 && (
+        <div className={`recipe-images recipe-images-${visibleImages.length}`}>
+          {visibleImages.map((position) => (
+            <img
+              key={position}
+              src={`${IMAGE_BASE_URL}/${id}/image_${position}.jpeg`}
+              alt=""
+              className="recipe-image"
+              onError={() => setFailedImages((prev) => [...prev, position])}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="recipe-body">
+        <section className="recipe-ingredients">
+          <div className="recipe-section-head">
+            <h2 className="recipe-section-title">Ingredients</h2>
+            <label className="servings-control">
+              Makes
+              <input
+                type="number"
+                min="1"
+                placeholder={recipe.servings}
+                value={servings}
+                onChange={(e) => setServings(e.target.value)}
+                className="servings-input"
+                style={{ width: `${Math.max(2, String(servings).length) + 3}ch` }}
+              />
+              {getServingsText(servings)}
+            </label>
+          </div>
+
+          {ingredients.length === 0 ? (
+            <p className="status-text">No ingredients match “{searchTerm}”.</p>
+          ) : (
+            <ul className="ingredients-list">
+              {ingredients.map((ingredient, index) => (
+                <li key={index} className="ingredient-item">
+                  <span className="ingredient-amount">
+                    {ingredient.amount ? `${formatAmount(scale * ingredient.amount)} ` : ''}
+                    {ingredient.unit}
+                  </span>
+                  {' '}
+                  <span className="ingredient-name">{(ingredient.name || '').toLowerCase()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="recipe-steps">
+          <div className="recipe-section-head">
+            <h2 className="recipe-section-title">Steps</h2>
+          </div>
+          {steps.length > 1 ? (
+            <ol className="steps-list">
+              {steps.map((step, index) => (
+                <li key={index} className="step-item">
+                  <span className="step-number" aria-hidden="true">{index + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="steps-text">{recipe.steps}</p>
+          )}
+        </section>
+      </div>
+    </SiteLayout>
   );
 }
 
