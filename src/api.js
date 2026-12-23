@@ -20,6 +20,8 @@ export function slugify(text) {
     .replace(/-+$/, '');
 }
 
+export const IMAGE_BASE_URL = 'https://reitz-recipes-templates.s3.us-east-2.amazonaws.com/images';
+
 export function saveToken(token) {
   localStorage.setItem('token', token);
 }
@@ -45,6 +47,28 @@ export function getToken() {
   }
 }
 
+/**
+ * The logged-in user from the stored token, or null. This only decides what the UI shows;
+ * the backend checks permissions on every change.
+ * Role and nickname come from the token, so changes to them show up at the next login.
+ */
+export function getCurrentUser() {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof payload.userId !== 'string') return null;
+    return {
+      username: payload.userId,
+      role: payload.role === 'admin' ? 'admin' : 'user',
+      nickname: payload.nickname || payload.userId,
+      canPost: payload.canPost === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -55,15 +79,18 @@ export class ApiError extends Error {
 /**
  * Calls the API and returns the parsed JSON response.
  * Throws ApiError with the backend's { message } on any non-2xx response.
+ * auth: true always sends the login token (the route requires it);
+ * 'optional' sends it only when logged in (public routes that show more to logged-in users).
  */
 export async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
   const headers = {};
-  if (auth) {
-    headers['Authorization'] = `Bearer ${getToken()}`;
+  const token = auth ? getToken() : null;
+  if (auth === true || (auth === 'optional' && token)) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
   if (body !== undefined) {
     // Unauthenticated requests use text/plain so the browser can skip the CORS preflight
-    headers['Content-Type'] = auth ? 'application/json' : 'text/plain';
+    headers['Content-Type'] = headers['Authorization'] ? 'application/json' : 'text/plain';
   }
 
   let response;

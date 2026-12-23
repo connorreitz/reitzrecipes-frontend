@@ -32,6 +32,31 @@
   white-space: pre-line;
 }
 
+.recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-tint-border);
+  border-radius: var(--radius);
+  background: var(--danger-tint);
+  font-size: 14px;
+  color: var(--danger);
+}
+
+.recipe-action-error {
+  margin: 16px 0 0;
+}
+
 .recipe-meta {
   display: flex;
   flex-wrap: wrap;

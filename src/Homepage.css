@@ -1,3 +1,14 @@
+.signed-in-as {
+  font-size: 14px;
+  color: var(--ink-3);
+  margin-right: 4px;
+}
+
+.signed-in-as strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
 .home-hero {
   display: flex;
   flex-wrap: wrap;
@@ -127,6 +138,10 @@
 }
 
 @media (max-width: 600px) {
+  .signed-in-as {
+    display: none;
+  }
+
   .home-hero {
     margin-top: 8px;
   }

@@ -173,6 +173,20 @@ code {
   color: var(--accent);
 }
 
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #861f15;
+  color: #fff;
+}
+
+.btn-ghost-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
 .btn-block {
   width: 100%;
   min-height: 46px;
