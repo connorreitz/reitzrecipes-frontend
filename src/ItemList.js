@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import './ItemList.css';
-import { apiRequest } from './api';
+import { apiRequest, canEditRecipe, clearToken, getCurrentUser, IMAGE_BASE_URL } from './api';
 import { BackLink, SearchIcon, SiteLayout } from './Layout';
 
-const IMAGE_BASE_URL = 'https://reitz-recipes-templates.s3.us-east-2.amazonaws.com/images';
 const IMAGE_POSITIONS = ['left', 'right'];
 
 // Rounds scaled amounts to at most 2 decimals, e.g. 0.3333 -> 0.33, 2.000 -> 2
@@ -24,13 +23,20 @@ function ItemList() {
   const [servings, setServings] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [failedImages, setFailedImages] = useState([]);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const { id } = useParams();
+  const navigate = useNavigate();
+  const user = getCurrentUser();
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
     setFailedImages([]);
+    setConfirmingDelete(false);
+    setActionError('');
 
     apiRequest(`/recipe/${encodeURIComponent(id)}`)
       .then((data) => {
@@ -64,6 +70,23 @@ function ItemList() {
   const requestedServings = Number(servings);
   // Fall back to the original amounts while the servings box is empty or invalid
   const scale = baseServings > 0 && requestedServings > 0 ? requestedServings / baseServings : 1;
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setActionError('');
+    try {
+      await apiRequest(`/recipe/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true });
+      navigate('/', { state: { message: `Deleted “${recipe.title}”.` } });
+    } catch (err) {
+      setDeleting(false);
+      if (err.status === 401) {
+        clearToken();
+        navigate('/login', { state: { from: `/recipe/${id}`, message: 'Your login has expired. Please log in again.' } });
+      } else {
+        setActionError(err.message || 'Could not delete this recipe');
+      }
+    }
+  };
 
   const headerRight = (
     <div className="search recipe-filter">
@@ -105,6 +128,30 @@ function ItemList() {
         {recipe.servings && <span><span className="recipe-meta-label">Serves</span> {recipe.servings}</span>}
         {recipe.source && <span><span className="recipe-meta-label">Source</span> {recipe.source}</span>}
       </div>
+
+      {canEditRecipe(user, recipe.owner) && (
+        <div className="recipe-actions">
+          {confirmingDelete ? (
+            <div className="delete-confirm" role="group" aria-label="Confirm delete">
+              <span>Delete this recipe and its photos? This can't be undone.</span>
+              <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={deleting}>
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link to={`/recipe/${encodeURIComponent(id)}/edit`} className="btn btn-secondary">Edit</Link>
+              <button type="button" className="btn btn-ghost btn-ghost-danger" onClick={() => setConfirmingDelete(true)}>
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {actionError && <div className="notice notice-error recipe-action-error" role="alert">{actionError}</div>}
 
       {visibleImages.length > 0 && (
         <div className={`recipe-images recipe-images-${visibleImages.length}`}>

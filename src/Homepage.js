@@ -1,8 +1,8 @@
 import './Homepage.css'
 
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { apiRequest, clearToken, getToken } from './api';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { apiRequest, clearToken, getCurrentUser } from './api';
 import { ArrowIcon, SearchIcon, SiteLayout } from './Layout';
 
 function Homepage() {
@@ -10,7 +10,18 @@ function Homepage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
+  const [user, setUser] = useState(() => getCurrentUser());
+  const location = useLocation();
+  const navigate = useNavigate();
+  // e.g. "Deleted “Apple Crisp”." after deleting a recipe
+  const [flash] = useState(() => location.state?.message || '');
+
+  // Clear the message from history so it doesn't come back on refresh
+  useEffect(() => {
+    if (location.state?.message) {
+      navigate('.', { replace: true, state: null });
+    }
+  }, [location.state, navigate]);
 
   // Fetch recipes on component mount
   useEffect(() => {
@@ -31,7 +42,7 @@ function Homepage() {
 
   const signOut = () => {
     clearToken();
-    setLoggedIn(false);
+    setUser(null);
   };
 
   const term = query.trim().toLowerCase();
@@ -43,8 +54,11 @@ function Homepage() {
 
   const headerRight = (
     <nav className="site-nav" aria-label="Account">
-      {loggedIn ? (
-        <button type="button" className="btn btn-ghost" onClick={signOut}>Sign out</button>
+      {user ? (
+        <>
+          <span className="signed-in-as">Signed in as <strong>{user.nickname}</strong></span>
+          <button type="button" className="btn btn-ghost" onClick={signOut}>Sign out</button>
+        </>
       ) : (
         <Link to="/login" className="btn btn-ghost">Sign in</Link>
       )}
@@ -81,6 +95,7 @@ function Homepage() {
         </div>
       </section>
 
+      {flash && <div className="notice home-error" role="status">{flash}</div>}
       {error && <div className="notice notice-error home-error">{error}</div>}
 
       {loading ? (

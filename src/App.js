@@ -12,6 +12,7 @@ function App() {
         <Routes>
           <Route path="recipe/:id" element={<ItemList />} />
           <Route path="recipe/create" element={<RecipeForm />} />
+          <Route path="recipe/:id/edit" element={<RecipeForm />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="/" element={<Homepage/>} />
         </Routes>

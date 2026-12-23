@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import './RecipeForm.css'
-import { useNavigate } from 'react-router-dom';
-import { apiRequest, clearToken, getToken, RECIPE_ID_PATTERN, slugify, toJpegDataUrl } from './api';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  apiRequest, canEditRecipe, clearToken, getCurrentUser, IMAGE_BASE_URL, RECIPE_ID_PATTERN, slugify, toJpegDataUrl,
+} from './api';
 import { BackLink, SiteLayout } from './Layout';
 
 const EMPTY_RECIPE = {
@@ -14,30 +16,83 @@ const EMPTY_RECIPE = {
   uri: ''
 };
 
-// The first image is shown on the left of the recipe page, the second on the right
+// Images are stored per position: "left" shows first on the recipe page, "right" second
 const IMAGE_POSITIONS = ['left', 'right'];
+const NO_IMAGES = { left: null, right: null };
+
+// Turns a recipe from the API into form state (amounts of 0 show as empty, like when they were entered)
+function toFormState(data) {
+  const ingredients = Array.isArray(data?.ingredients) && data.ingredients.length > 0
+    ? data.ingredients.map((ing) => ({ name: ing.name || '', unit: ing.unit || '', amount: ing.amount ? ing.amount : '' }))
+    : EMPTY_RECIPE.ingredients;
+  return {
+    description: data?.description || '',
+    ingredients,
+    servings: data?.servings ?? '',
+    source: data?.source || '',
+    steps: data?.steps || '',
+    title: data?.title || '',
+    uri: '',
+  };
+}
 
 const RecipeForm = () => {
   const navigate = useNavigate();
+  // Present when editing (/recipe/:id/edit); the id can't be changed by an edit
+  const { id: editId } = useParams();
+  const isEdit = Boolean(editId);
+  const formPath = isEdit ? `/recipe/${editId}/edit` : '/recipe/create';
+
   const [recipe, setRecipe] = useState(EMPTY_RECIPE);
-  const [images, setImages] = useState([]);
+  const [images, setImages] = useState(NO_IMAGES);
+  const [existingImages, setExistingImages] = useState({ left: isEdit, right: isEdit });
+  const [loadStatus, setLoadStatus] = useState(isEdit ? 'loading' : 'ready'); // loading | ready | forbidden | notFound | error
   const [showSuccess, setShowSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const sendToLogin = (message) => {
-    navigate('/login', { state: { from: '/recipe/create', message } });
+  const sendToLogin = (message, replace = false) => {
+    navigate('/login', { replace, state: { from: formPath, message } });
   };
 
-  // Posting recipes requires being logged in
+  // Creating and editing both require being logged in; editing also requires owning the recipe (or being an admin)
   useEffect(() => {
-    if (!getToken()) {
-      navigate('/login', { replace: true, state: { from: '/recipe/create', message: 'Please log in to create a recipe.' } });
+    const user = getCurrentUser();
+    if (!user) {
+      navigate('/login', {
+        replace: true,
+        state: { from: formPath, message: `Please log in to ${isEdit ? 'edit this' : 'create a'} recipe.` },
+      });
+      return;
     }
-  }, [navigate]);
+    if (!isEdit) return;
 
-  // Defaults to a slug of the title unless the user typed their own URI
-  const recipeId = recipe.uri.trim() || slugify(recipe.title);
+    let cancelled = false;
+    setLoadStatus('loading');
+    apiRequest(`/recipe/${encodeURIComponent(editId)}`)
+      .then((data) => {
+        if (cancelled) return;
+        if (!canEditRecipe(user, data?.owner)) {
+          setLoadStatus('forbidden');
+          return;
+        }
+        setRecipe(toFormState(data));
+        setLoadStatus('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err.status === 404) {
+          setLoadStatus('notFound');
+        } else {
+          setError(err.message);
+          setLoadStatus('error');
+        }
+      });
+    return () => { cancelled = true; };
+  }, [navigate, isEdit, editId, formPath]);
+
+  // New recipes default to a slug of the title unless the user typed their own URI
+  const recipeId = isEdit ? editId : (recipe.uri.trim() || slugify(recipe.title));
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -70,24 +125,24 @@ const RecipeForm = () => {
     }));
   };
 
-  const handleImageChange = (e) => {
-    if (e.target.files) {
-      const newImages = Array.from(e.target.files).slice(0, 2 - images.length);
-      setImages(prev => [...prev, ...newImages].slice(0, 2));
-      e.target.value = '';
+  const handleImageChange = (position, e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImages(prev => ({ ...prev, [position]: file }));
     }
+    e.target.value = '';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!getToken()) {
+    if (!getCurrentUser()) {
       sendToLogin('Your login has expired. Please log in again.');
       return;
     }
     if (!new RegExp(RECIPE_ID_PATTERN).test(recipeId)) {
-      setError('URI must use lowercase letters, numbers and single hyphens, e.g. chocolate-cake.');
+      setError('URL must use lowercase letters, numbers and single hyphens, e.g. chocolate-cake.');
       return;
     }
 
@@ -105,27 +160,29 @@ const RecipeForm = () => {
 
     setSubmitting(true);
     try {
-      await apiRequest(`/recipe/${recipeId}`, { method: 'POST', body: submissionRecipe, auth: true });
+      await apiRequest(`/recipe/${recipeId}`, { method: isEdit ? 'PUT' : 'POST', body: submissionRecipe, auth: true });
     } catch (err) {
       setSubmitting(false);
-      if (err.status === 401 || err.status === 403) {
+      if (err.status === 401) {
         clearToken();
         sendToLogin('Your login has expired. Please log in again.');
       } else {
-        setError(err.message || 'Failed to submit recipe');
+        setError(err.message || 'Failed to save recipe');
       }
       return;
     }
 
     // The recipe is saved; images are uploaded afterwards, and a failure here doesn't undo it
     const imageErrors = [];
-    for (const [index, image] of images.entries()) {
+    for (const position of IMAGE_POSITIONS) {
+      const image = images[position];
+      if (!image) continue;
       try {
         const imageData = await toJpegDataUrl(image);
         await apiRequest('/upload-image', {
           method: 'POST',
           auth: true,
-          body: { recipeId, position: IMAGE_POSITIONS[index], imageData },
+          body: { recipeId, position, imageData },
         });
       } catch (err) {
         console.error('Error uploading image:', err);
@@ -140,8 +197,12 @@ const RecipeForm = () => {
       return;
     }
 
+    if (isEdit) {
+      navigate(`/recipe/${recipeId}`);
+      return;
+    }
     setRecipe(EMPTY_RECIPE);
-    setImages([]);
+    setImages(NO_IMAGES);
     setShowSuccess(true);
     setTimeout(() => {
       setShowSuccess(false);
@@ -149,12 +210,31 @@ const RecipeForm = () => {
     }, 3000);
   };
 
+  const backLink = isEdit ? <BackLink to={`/recipe/${editId}`}>Back to recipe</BackLink> : <BackLink />;
+
+  if (loadStatus !== 'ready') {
+    return (
+      <SiteLayout>
+        <div className="recipe-form">
+          {backLink}
+          <h1 className="recipe-form-title">Edit recipe</h1>
+          {loadStatus === 'loading' && <p className="status-text">Loading recipe...</p>}
+          {loadStatus === 'notFound' && <p className="status-text">Recipe not found.</p>}
+          {loadStatus === 'forbidden' && (
+            <div className="notice notice-error">You can only edit recipes you created.</div>
+          )}
+          {loadStatus === 'error' && <div className="notice notice-error">Couldn't load this recipe: {error}</div>}
+        </div>
+      </SiteLayout>
+    );
+  }
+
   return (
     <SiteLayout>
       <div className="recipe-form">
-        <BackLink />
+        {backLink}
         <form onSubmit={handleSubmit}>
-          <h1 className="recipe-form-title">New recipe</h1>
+          <h1 className="recipe-form-title">{isEdit ? 'Edit recipe' : 'New recipe'}</h1>
 
           {showSuccess && (
             <div className="notice" role="status">
@@ -291,56 +371,78 @@ const RecipeForm = () => {
             <small className="field-hint">Put each step on its own line and they'll be numbered on the recipe page.</small>
           </div>
 
-          <div className="field">
-            <label htmlFor="rf-images" className="field-label">Images <span className="optional">(up to 2; the first shows on the left)</span></label>
-            <input
-              id="rf-images"
-              className="file-input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              onChange={handleImageChange}
-              disabled={images.length >= 2}
-            />
-            {images.length > 0 && (
-              <ul className="image-list">
-                {images.map((image, index) => (
-                  <li key={index}>
-                    <span className="image-position">{IMAGE_POSITIONS[index]}</span>
-                    <span className="image-name">{image.name}</span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => setImages(prev => prev.filter((_, i) => i !== index))}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <fieldset className="field recipe-form-fieldset">
+            <legend className="field-label">
+              Images <span className="optional">({isEdit ? 'choose one to replace the current image' : 'optional'})</span>
+            </legend>
+            <div className="image-pickers">
+              {IMAGE_POSITIONS.map((position) => (
+                <div key={position} className="image-picker">
+                  <span className="image-picker-label">{position === 'left' ? 'Left image' : 'Right image'}</span>
+                  {images[position] ? (
+                    <div className="image-picker-chosen">
+                      <span className="image-name">{images[position].name}</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setImages(prev => ({ ...prev, [position]: null }))}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {isEdit && existingImages[position] && (
+                        <img
+                          className="image-picker-current"
+                          src={`${IMAGE_BASE_URL}/${editId}/image_${position}.jpeg`}
+                          alt=""
+                          onError={() => setExistingImages(prev => ({ ...prev, [position]: false }))}
+                        />
+                      )}
+                      <input
+                        className="file-input"
+                        type="file"
+                        aria-label={`${position === 'left' ? 'Left' : 'Right'} image`}
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handleImageChange(position, e)}
+                      />
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="field">
-            <label htmlFor="rf-uri" className="field-label">URL <span className="optional">(optional)</span></label>
-            <input
-              id="rf-uri"
-              className="input"
-              type="text"
-              name="uri"
-              value={recipe.uri}
-              onChange={handleInputChange}
-              placeholder={slugify(recipe.title) || 'e.g. chocolate-cake'}
-              pattern={RECIPE_ID_PATTERN}
-              title="Lowercase letters, numbers and single hyphens, e.g. chocolate-cake"
-              maxLength={100}
-            />
-            {recipeId && <small className="field-hint">Will be saved at /recipe/{recipeId}</small>}
+            <label htmlFor="rf-uri" className="field-label">URL {!isEdit && <span className="optional">(optional)</span>}</label>
+            {isEdit ? (
+              <>
+                <input id="rf-uri" className="input" type="text" value={editId} readOnly disabled />
+                <small className="field-hint">A recipe's URL can't be changed. It stays at /recipe/{editId}</small>
+              </>
+            ) : (
+              <>
+                <input
+                  id="rf-uri"
+                  className="input"
+                  type="text"
+                  name="uri"
+                  value={recipe.uri}
+                  onChange={handleInputChange}
+                  placeholder={slugify(recipe.title) || 'e.g. chocolate-cake'}
+                  pattern={RECIPE_ID_PATTERN}
+                  title="Lowercase letters, numbers and single hyphens, e.g. chocolate-cake"
+                  maxLength={100}
+                />
+                {recipeId && <small className="field-hint">Will be saved at /recipe/{recipeId}</small>}
+              </>
+            )}
           </div>
 
           <div className="recipe-form-actions">
             <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-              {submitting ? 'Saving...' : 'Save recipe'}
+              {submitting ? 'Saving...' : isEdit ? 'Save changes' : 'Save recipe'}
             </button>
           </div>
         </form>

@@ -20,6 +20,8 @@ export function slugify(text) {
     .replace(/-+$/, '');
 }
 
+export const IMAGE_BASE_URL = 'https://reitz-recipes-templates.s3.us-east-2.amazonaws.com/images';
+
 export function saveToken(token) {
   localStorage.setItem('token', token);
 }
@@ -43,6 +45,33 @@ export function getToken() {
     clearToken();
     return null;
   }
+}
+
+/**
+ * The logged-in user from the stored token, or null. This only decides what the UI shows;
+ * the backend checks permissions on every change.
+ * Role and nickname come from the token, so changes to them show up at the next login.
+ */
+export function getCurrentUser() {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof payload.userId !== 'string') return null;
+    return {
+      username: payload.userId,
+      role: payload.role === 'admin' ? 'admin' : 'user',
+      nickname: payload.nickname || payload.userId,
+      canPost: payload.canPost === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Admins can change every recipe; everyone else only the ones they created
+export function canEditRecipe(user, owner) {
+  return Boolean(user) && (user.role === 'admin' || (Boolean(owner) && owner === user.username));
 }
 
 export class ApiError extends Error {
