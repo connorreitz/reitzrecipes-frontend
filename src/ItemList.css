@@ -32,12 +32,21 @@
   white-space: pre-line;
 }
 
+.recipe-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .recipe-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  margin-top: 24px;
+  margin-left: auto;
 }
 
 .delete-confirm {

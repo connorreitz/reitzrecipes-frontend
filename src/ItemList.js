@@ -119,7 +119,31 @@ function ItemList() {
 
   return (
     <SiteLayout headerRight={headerRight}>
-      <BackLink />
+      <div className="recipe-topbar">
+        <BackLink />
+        {recipe.canEdit === true && (
+          <div className="recipe-actions">
+            {confirmingDelete ? (
+              <div className="delete-confirm" role="group" aria-label="Confirm delete">
+                <span>Delete this recipe and its photos? This can't be undone.</span>
+                <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={deleting}>
+                  {deleting ? 'Deleting...' : 'Delete'}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <Link to={`/recipe/${encodeURIComponent(id)}/edit`} className="btn btn-secondary">Edit</Link>
+                <button type="button" className="btn btn-ghost btn-ghost-danger" onClick={() => setConfirmingDelete(true)}>
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       <h1 className="recipe-title">{recipe.title}</h1>
       {recipe.description && <p className="recipe-description">{recipe.description}</p>}
@@ -129,28 +153,6 @@ function ItemList() {
         {recipe.source && <span><span className="recipe-meta-label">Source</span> {recipe.source}</span>}
       </div>
 
-      {recipe.canEdit === true && (
-        <div className="recipe-actions">
-          {confirmingDelete ? (
-            <div className="delete-confirm" role="group" aria-label="Confirm delete">
-              <span>Delete this recipe and its photos? This can't be undone.</span>
-              <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={deleting}>
-                {deleting ? 'Deleting...' : 'Delete'}
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <>
-              <Link to={`/recipe/${encodeURIComponent(id)}/edit`} className="btn btn-secondary">Edit</Link>
-              <button type="button" className="btn btn-ghost btn-ghost-danger" onClick={() => setConfirmingDelete(true)}>
-                Delete
-              </button>
-            </>
-          )}
-        </div>
-      )}
       {actionError && <div className="notice notice-error recipe-action-error" role="alert">{actionError}</div>}
 
       {visibleImages.length > 0 && (
