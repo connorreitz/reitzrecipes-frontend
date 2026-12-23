@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import './ItemList.css';
 import { apiRequest, clearToken, IMAGE_BASE_URL } from './api';
-import { BackLink, SearchIcon, SiteLayout } from './Layout';
+import { BackLink, SiteLayout } from './Layout';
 
 const IMAGE_POSITIONS = ['left', 'right'];
 
@@ -21,7 +21,6 @@ function ItemList() {
   const [status, setStatus] = useState('loading'); // loading | ready | notFound | error
   const [error, setError] = useState('');
   const [servings, setServings] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
   const [failedImages, setFailedImages] = useState([]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -88,22 +87,9 @@ function ItemList() {
     }
   };
 
-  const headerRight = (
-    <div className="search recipe-filter">
-      <SearchIcon size={15} />
-      <input
-        type="text"
-        aria-label="Filter ingredients"
-        placeholder="Filter ingredients"
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-      />
-    </div>
-  );
-
   if (status !== 'ready') {
     return (
-      <SiteLayout headerRight={headerRight}>
+      <SiteLayout>
         <BackLink />
         {status === 'loading' && <p className="status-text">Loading recipe...</p>}
         {status === 'notFound' && <p className="status-text">Recipe not found.</p>}
@@ -114,11 +100,10 @@ function ItemList() {
 
   const visibleImages = IMAGE_POSITIONS.filter((position) => !failedImages.includes(position));
   const steps = splitSteps(recipe.steps);
-  const ingredients = recipe.ingredients
-    .filter((ingredient) => (ingredient.name || '').toLowerCase().includes(searchTerm.toLowerCase()));
+  const { ingredients } = recipe;
 
   return (
-    <SiteLayout headerRight={headerRight}>
+    <SiteLayout>
       <div className="recipe-topbar">
         <BackLink />
         {recipe.canEdit === true && (
@@ -188,9 +173,7 @@ function ItemList() {
             </label>
           </div>
 
-          {ingredients.length === 0 ? (
-            <p className="status-text">No ingredients match “{searchTerm}”.</p>
-          ) : (
+          {ingredients.length > 0 && (
             <ul className="ingredients-list">
               {ingredients.map((ingredient, index) => (
                 <li key={index} className="ingredient-item">

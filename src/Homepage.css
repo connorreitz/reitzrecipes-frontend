@@ -117,7 +117,13 @@
 }
 
 .recipe-row:hover .recipe-row-link,
-.recipe-row:hover .recipe-row-arrow {
+.recipe-row:hover .recipe-row-match {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.recipe-row-arrow {
   color: var(--accent);
 }
 

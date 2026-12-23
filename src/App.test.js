@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 
 afterEach(() => {
@@ -21,6 +21,25 @@ test('homepage lists recipes with links to their pages', async () => {
   expect(link).toHaveAttribute('href', '/recipe/chocolate-cake');
 });
 
+test('home search finds recipes by ingredient and says which one matched', async () => {
+  mockFetch(200, [
+    { id: 'cake', title: 'Chocolate Cake', description: 'Rich', ingredients: ['Flour', 'Cocoa'] },
+    { id: 'oats', title: 'Overnight Oats', description: 'Easy breakfast', ingredients: ['Oats', 'Milk'] },
+    { id: 'old', title: 'Old Recipe', description: '' }, // from a backend without ingredients
+  ]);
+  render(<App />);
+  await screen.findByRole('link', { name: 'Chocolate Cake' });
+  fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'cocoa' } });
+  expect(screen.getByRole('link', { name: 'Chocolate Cake' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Overnight Oats' })).not.toBeInTheDocument();
+  expect(screen.getByText('Contains: cocoa')).toBeInTheDocument();
+
+  // A title match doesn't add a "Contains" line
+  fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'oats' } });
+  expect(screen.getByRole('link', { name: 'Overnight Oats' })).toBeInTheDocument();
+  expect(screen.queryByText(/Contains:/)).not.toBeInTheDocument();
+});
+
 test('recipe page shows a not-found message instead of crashing', async () => {
   window.history.pushState({}, '', '/recipe/missing');
   mockFetch(404, { message: 'Recipe not found' });
@@ -36,7 +55,6 @@ test('recipe page scales and rounds ingredient amounts', async () => {
   });
   render(<App />);
   const input = await screen.findByDisplayValue('3');
-  const { fireEvent } = await import('@testing-library/react');
   fireEvent.change(input, { target: { value: '1' } });
   expect(screen.getByRole('listitem')).toHaveTextContent('0.33 cup flour');
 });
@@ -101,7 +119,6 @@ describe('recipe editing', () => {
     expect(await screen.findByDisplayValue('Cake')).toBeInTheDocument();
     expect(screen.getByLabelText(/URL/)).toBeDisabled();
 
-    const { fireEvent } = await import('@testing-library/react');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Better Cake' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 

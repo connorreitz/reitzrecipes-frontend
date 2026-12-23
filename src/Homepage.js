@@ -46,11 +46,20 @@ function Homepage() {
   };
 
   const term = query.trim().toLowerCase();
+  // Each recipe that matches the search, plus the ingredients that matched when the title and
+  // description don't, so the row can say why it's there ("Contains: flour")
   const visibleRecipes = [...recipes]
     .sort((a, b) => (a.title || a.id).localeCompare(b.title || b.id))
-    .filter((recipe) => !term
-      || (recipe.title || recipe.id || '').toLowerCase().includes(term)
-      || (recipe.description || '').toLowerCase().includes(term));
+    .map((recipe) => {
+      if (!term) return { recipe, matchedIngredients: [] };
+      const inText = (recipe.title || recipe.id || '').toLowerCase().includes(term)
+        || (recipe.description || '').toLowerCase().includes(term);
+      const matchedIngredients = (Array.isArray(recipe.ingredients) ? recipe.ingredients : [])
+        .filter((name) => typeof name === 'string' && name.toLowerCase().includes(term));
+      if (inText) return { recipe, matchedIngredients: [] };
+      return matchedIngredients.length > 0 ? { recipe, matchedIngredients } : null;
+    })
+    .filter(Boolean);
 
   const headerRight = (
     <nav className="site-nav" aria-label="Account">
@@ -87,7 +96,7 @@ function Homepage() {
             <input
               id="recipe-search"
               type="search"
-              placeholder="Title or description"
+              placeholder="Title, description or ingredient"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -109,7 +118,7 @@ function Homepage() {
             <p className="status-text">No recipes match “{query.trim()}”.</p>
           ) : (
             <ol className="recipe-index">
-              {visibleRecipes.map((recipe, index) => (
+              {visibleRecipes.map(({ recipe, matchedIngredients }, index) => (
                 <li key={recipe.id} className="recipe-row">
                   <span className="recipe-row-number" aria-hidden="true">
                     {String(index + 1).padStart(2, '0')}
@@ -120,6 +129,11 @@ function Homepage() {
                       {recipe.title || recipe.id}
                     </Link>
                     {recipe.description && <p className="recipe-row-description">{recipe.description}</p>}
+                    {matchedIngredients.length > 0 && (
+                      <p className="recipe-row-match">
+                        Contains: {matchedIngredients.map((name) => name.toLowerCase()).join(', ')}
+                      </p>
+                    )}
                   </div>
                   <span className="recipe-row-arrow"><ArrowIcon size={20} /></span>
                 </li>
